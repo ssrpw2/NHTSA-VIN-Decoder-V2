@@ -1,52 +1,58 @@
-"""VIN check digit validation (position 9)."""
+"""VIN check digit (position 9) -- port of vPIC fVINCheckDigit / fVINCheckDigit2."""
+
+from __future__ import annotations
 
 TRANSLITERATION = {
+    **{str(d): d for d in range(10)},
     "A": 1, "B": 2, "C": 3, "D": 4, "E": 5, "F": 6, "G": 7, "H": 8,
     "J": 1, "K": 2, "L": 3, "M": 4, "N": 5, "P": 7, "R": 9,
     "S": 2, "T": 3, "U": 4, "V": 5, "W": 6, "X": 7, "Y": 8, "Z": 9,
 }
+WEIGHTS = (8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2)
 
-WEIGHTS = [8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2]
+VIN_CHARS = frozenset("ABCDEFGHJKLMNPRSTUVWXYZ0123456789")
+YEAR_CHARS = frozenset("ABCDEFGHJKLMNPRSTVWXY123456789")
+DIGITS = frozenset("0123456789")
 
-# For cars/MPV/light trucks, positions 13-17 must be numeric
-# For other vehicles, positions 14-17 must be numeric
-VALID_VIN_CHARS = set("0123456789ABCDEFGHJKLMNPRSTUVWXYZ")
-VALID_CHECK_CHARS = set("0123456789X")
-VALID_YEAR_CHARS = set("123456789ABCDEFGHJKLMNPRSTVWXY")
+#: Returned when the VIN contains a character that is illegal for its position,
+#: so no check digit can be calculated (same sentinel NHTSA uses).
+INVALID = "?"
 
 
-def compute_check_digit(vin: str, is_car_mpv_lt: bool = False) -> str:
+def _check_digit(vin: str, numeric_from: int) -> str:
+    if len(vin) != 17:
+        return ""
+    vin = vin.upper()
+    small_mfr = vin[2] == "9"
     total = 0
-    for i, ch in enumerate(vin.upper()):
-        if ch.isdigit():
-            val = int(ch)
+    for i, ch in enumerate(vin, start=1):
+        if i == 10:
+            allowed = YEAR_CHARS
+        elif i >= 15 or (not small_mfr and numeric_from <= i <= 14):
+            allowed = DIGITS
         else:
-            val = TRANSLITERATION.get(ch, 0)
-        total += val * WEIGHTS[i]
+            allowed = VIN_CHARS
+        if ch not in allowed:
+            return INVALID
+        total += TRANSLITERATION[ch] * WEIGHTS[i - 1]
     remainder = total % 11
     return "X" if remainder == 10 else str(remainder)
 
 
-def validate_vin_chars(vin: str, is_car_mpv_lt: bool = False) -> list[tuple[int, str]]:
-    """Return list of (position, char) for invalid characters."""
-    invalid = []
-    start_numeric = 13 if is_car_mpv_lt else 14
-    if vin[2] == "9":
-        start_numeric = 15
+def compute_check_digit(vin: str, is_car_mpv_lt: bool = False) -> str:
+    """Check digit as the decoder calculates it (vPIC ``fVINCheckDigit2``).
 
-    for j in range(len(vin)):
-        pos = j + 1
-        ch = vin[j]
-        if pos == 9:
-            if ch not in VALID_CHECK_CHARS:
-                invalid.append((pos, ch))
-        elif pos == 10:
-            if ch not in VALID_YEAR_CHARS:
-                invalid.append((pos, ch))
-        elif pos < start_numeric:
-            if ch not in VALID_VIN_CHARS:
-                invalid.append((pos, ch))
-        else:
-            if not ch.isdigit() and ch != "*":
-                invalid.append((pos, ch))
-    return invalid
+    Passenger cars, MPVs and light trucks must have digits in positions 13-17;
+    other vehicle types only in 14-17; small manufacturers (3rd character
+    ``9``) only in 15-17.  Returns ``"?"`` if a character is illegal.
+    """
+    return _check_digit(vin, 13 if is_car_mpv_lt else 14)
+
+
+def compute_check_digit_strict(vin: str) -> str:
+    """vPIC ``fVINCheckDigit``: always requires digits in positions 13-17."""
+    return _check_digit(vin, 13)
+
+
+def is_valid_check_digit(vin: str, is_car_mpv_lt: bool = False) -> bool:
+    return len(vin) == 17 and vin[8].upper() == compute_check_digit(vin, is_car_mpv_lt)

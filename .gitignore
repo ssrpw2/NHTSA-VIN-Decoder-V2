@@ -5,3 +5,9 @@
 __pycache__/
 *.pyc
 .DS_Store
+*.building
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+.venv/
