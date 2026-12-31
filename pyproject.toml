@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nhtsa-vin-decoder"
+description = "Offline batch VIN decoder built on NHTSA's vPIC database"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+dynamic = ["version"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+vin-decode = "vin_decoder.cli:main"
+
+[tool.setuptools]
+packages = ["vin_decoder"]
+
+[tool.setuptools.dynamic]
+version = { attr = "vin_decoder.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
